@@ -55,6 +55,8 @@ from app.modules.printing.camera_media.capture import CameraCapture
 from app.modules.sources.root_binding import ExternalRootBindingError
 from app.modules.storage.access_errors import StorageAccessError
 
+from app.modules.slicer.router import router as slicer_router
+
 logger = get_logger(__name__)
 
 
@@ -90,6 +92,7 @@ app.add_exception_handler(OperationError, operation_error_response)
 app.add_exception_handler(ExternalRootBindingError, external_root_binding_response)
 app.add_exception_handler(StorageAccessError, storage_access_response)
 
+app.include_router(slicer_router)
 
 def _parse_cors_origins(value: object) -> list[str]:
     if isinstance(value, str):

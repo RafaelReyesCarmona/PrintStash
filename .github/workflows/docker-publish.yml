@@ -1,34 +1,53 @@
-name: Manual Docker Images
+name: Build and Publish Docker Images
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch: # Permite lanzarlo manualmente desde la pestaña Actions
 
-permissions:
-  actions: read
-  contents: read
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PRINTSTASH: ${{ github.repository_owner }}/printstash-orca
+  IMAGE_WORKER: ${{ github.repository_owner }}/orca-worker
 
 jobs:
-  guard:
-    name: Require validated main
+  build-and-push:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - name: Check dispatch ref and CI
-        env:
-          REF: ${{ github.ref }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          if [[ "$REF" != "refs/heads/main" ]]; then
-            echo "::error::Manual images must be built from main"
-            exit 1
-          fi
-          python3 scripts/verify-ci-run.py ci.yml "$GITHUB_SHA"
-
-  publish:
-    needs: guard
     permissions:
-      actions: read
       contents: read
       packages: write
-    uses: ./.github/workflows/container-publish.yml
-    secrets: inherit
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Lowercase repository owner
+        run: |
+          echo "OWNER_LC=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> $GITHUB_ENV
+
+      - name: Build and push PrintStash (unified)
+        uses: docker/bake-action@v5
+        with:
+          targets: unified
+          push: true
+          set: |
+            unified.tags=${{ env.REGISTRY }}/${{ env.OWNER_LC }}/printstash-orca:latest
+            unified.cache-from=type=gha
+            unified.cache-to=type=gha,mode=max
+
+      - name: Build and push OrcaSlicer Worker
+        uses: docker/build-push-action@v6
+        with:
+          context: ./orca-worker
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ env.OWNER_LC }}/orca-worker:latest

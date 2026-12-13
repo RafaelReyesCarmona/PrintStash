@@ -1,12 +1,6 @@
-# PrintStash — start here: docker compose up -d, then open http://localhost:3000
-# One container (web UI, API and camera gateway), SQLite and local storage.
-# No .env needed.
-# Optional settings: docs/deployment.md
-# Every setting, PostgreSQL and S3: docker-compose.advanced.yml
 services:
   printstash:
-    # PRINTSTASH_IMAGE selects a fork's GHCR namespace or a locally built image.
-    image: ${PRINTSTASH_IMAGE:-ghcr.io/xiao-villamor/printstash}:${PRINTSTASH_VERSION:-latest}
+    image: printstash-custom:local
     restart: unless-stopped
     stop_grace_period: 60s
     logging:
@@ -19,15 +13,22 @@ services:
       - "${PRINTSTASH_HTTP_PORT:-3000}:3000"
     environment:
       VAULT_SETUP_MODE: trusted_network
-      VAULT_CAMERA_ALLOWED_NETWORKS: ${VAULT_CAMERA_ALLOWED_NETWORKS-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7}
       VAULT_RESTART_ENABLED: "true"
+      ORCA_WORKER_URL: "http://orca-worker:8001"
+      VAULT_CAMERA_ALLOWED_NETWORKS: ${VAULT_CAMERA_ALLOWED_NETWORKS-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7}
       VAULT_ANALYTICS_URL: ${VAULT_ANALYTICS_URL-duckdb:///analytics/prints.duckdb}
       VAULT_ANALYTICS_TELEMETRY_ENABLED: ${VAULT_ANALYTICS_TELEMETRY_ENABLED:-true}
       VAULT_ANALYTICS_TELEMETRY_RETENTION: ${VAULT_ANALYTICS_TELEMETRY_RETENTION:-${VAULT_ANALYTICS_TELEMETRY_RETENTION_DAYS:-90}d}
+
     volumes:
-      # Everything PrintStash keeps: database, files, thumbnails, staging,
-      # backups and caches. Keep it one mount, so imports hard-link into the
-      # library instead of copying every file.
+      - printstash:/data
+    depends_on:
+      - orca-worker
+
+  orca-worker:
+    build: ./orca-worker
+    restart: unless-stopped
+    volumes:
       - printstash:/data
 
 volumes:
