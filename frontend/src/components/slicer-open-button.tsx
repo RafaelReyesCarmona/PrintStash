@@ -15,6 +15,10 @@ import { ConversionReviewDialog } from "@/components/conversion-review-dialog";
 import { toast } from "@/lib/toast";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 
+import { SlicerDrawer } from '../SlicerDrawer'; // Ajusta la ruta relativa si es necesario
+
+const [isWebSlicerOpen, setIsWebSlicerOpen] = useState(false);
+
 type Slicer = {
   name: string;
   scheme: string;
@@ -247,12 +251,39 @@ export function SlicerOpenButton({
         <button
           type="button"
           role="menuitem"
+          onClick={() => {
+            setIsWebSlicerOpen(true);
+            // Si el menú desplegable tiene una función para cerrarse (ej. setMenuOpen(false)), llámala aquí
+          }}
+          className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-popover-hover focus-visible:bg-popover-hover outline-none transition-colors"
+        >
+          {uiText(OrcaSlicer Web</span)}
+        </button>
+        <button
+          type="button"
+          role="menuitem"
           onClick={() => void download()}
           className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-popover-hover focus-visible:bg-popover-hover outline-none transition-colors"
         >
           {uiText("Download original file")}
         </button>
       </DropdownMenu>
+    {isWebSlicerOpen && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <div className="bg-white dark:bg-gray-900 rounded-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-xl relative">
+          <button
+            onClick={() => setIsWebSlicerOpen(false)}
+            className="absolute top-3 right-3 text-gray-500 hover:text-gray-800 dark:hover:text-white font-bold px-2 py-1"
+          >
+            ✕
+          </button>
+          <SlicerDrawer
+            modelId={modelId}           // Usa la prop o variable de ID del modelo disponible en este archivo
+            modelFilePath={filePath}    // Usa la prop o variable de ruta del archivo disponible en este archivo
+          />
+        </div>
+      </div>
+    )}
     </>
   );
 }
