@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
 
 interface SlicerDrawerProps {
-  modelId: string;
-  modelFilePath: string;
+  fileId: number;
 }
 
-export const SlicerDrawer: React.FC<SlicerDrawerProps> = ({ modelId, modelFilePath }) => {
+export const SlicerDrawer: React.FC<SlicerDrawerProps> = ({ fileId }) => {
   const [printer, setPrinter] = useState('Bambu Lab P1S 0.4 nozzle.json');
   const [filament, setFilament] = useState('Generic PLA.json');
   const [process, setProcess] = useState('0.20mm Standard @BBL X1C.json');
@@ -28,11 +27,10 @@ export const SlicerDrawer: React.FC<SlicerDrawerProps> = ({ modelId, modelFilePa
   const handleSlice = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/slicer/models/${modelId}/slice`, {
+      const res = await fetch(`/api/slicer/models/${fileId}/slice`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model_file_path: modelFilePath,
           printer_profile: printer,
           filament_profile: filament,
           process_profile: process,
