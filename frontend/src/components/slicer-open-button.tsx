@@ -257,7 +257,7 @@ export function SlicerOpenButton({
           }}
           className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-popover-hover focus-visible:bg-popover-hover outline-none transition-colors"
         >
-          {uiText(OrcaSlicer Web</span)}
+          {uiText("OrcaSlicer Web")}
         </button>
         <button
           type="button"
