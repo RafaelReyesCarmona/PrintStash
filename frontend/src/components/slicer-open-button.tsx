@@ -14,24 +14,15 @@ import { slicerLink, type ConversionReview, type ProjectSlicer } from "@/lib/pro
 import { ConversionReviewDialog } from "@/components/conversion-review-dialog";
 import { toast } from "@/lib/toast";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
-
-import { SlicerDrawer } from '../SlicerDrawer'; // Ajusta la ruta relativa si es necesario
-
-const [isWebSlicerOpen, setIsWebSlicerOpen] = useState(false);
+import { SlicerDrawer } from "@/components/SlicerDrawer";
 
 type Slicer = {
   name: string;
   scheme: string;
-  // File extensions this slicer can actually open from a URL.
   types: ReadonlySet<string>;
-  // How the API names a slicer whose projects it converts for the other one.
   project: ProjectSlicer | null;
 };
 
-// Which file types each slicer opens from a URL. Bambu Studio only loads 3MF
-// via URL (other formats error with "unknown format"); OrcaSlicer is broad.
-// PrusaSlicer doesn't reliably open arbitrary self-hosted URLs yet
-// (prusa3d/PrusaSlicer#13752) but is kept listed as best-effort.
 const ORCA_TYPES = new Set(["stl", "3mf", "obj", "step", "gcode"]);
 const SLICERS: Slicer[] = [
   { name: "OrcaSlicer", scheme: "orcaslicer", types: ORCA_TYPES, project: "orca_slicer" },
@@ -43,22 +34,15 @@ const SLICERS: Slicer[] = [
   },
   { name: "PrusaSlicer", scheme: "prusaslicer", types: ORCA_TYPES, project: null },
 ];
-// A browser launches a slicer protocol only shortly after the click that asked
-// for it. A conversion that takes longer is handed back as a button to press.
 const LAUNCH_WINDOW_MS = 4000;
 
 function isMacOS() {
   if (!("navigator" in globalThis)) return false;
-  // navigator.platform is deprecated but still the most reliable signal here;
-  // fall back to the user-agent string.
   const platform = navigator.platform ?? "";
   return /Mac/i.test(platform) || /Mac OS X/i.test(navigator.userAgent ?? "");
 }
 
 function slicerHref(scheme: string, fileUrl: string) {
-  // Bambu Studio uses a different URL scheme on macOS: the file URL is
-  // appended directly to the `bambustudioopen://` host instead of being passed
-  // as an `open?file=` query parameter (issue #27).
   if (scheme === "bambustudio" && isMacOS()) {
     return `bambustudioopen://${encodeURIComponent(fileUrl)}`;
   }
@@ -78,11 +62,11 @@ export function SlicerOpenButton({
   size?: "sm" | "md";
   showLabel?: boolean;
   primary?: boolean;
-  /** A bordered secondary button, for the action hierarchy's second tier. */
   outline?: boolean;
 }) {
   useUiLocale();
   const [open, setOpen] = useState(false);
+  const [isWebSlicerOpen, setIsWebSlicerOpen] = useState(false);
   const [review, setReview] = useState<{
     fileId: number;
     slicer: Slicer;
@@ -128,11 +112,6 @@ export function SlicerOpenButton({
     const notice = `slicer-conversion:${fileId}`;
     let outcome;
     try {
-      // The slicer is a separate process with no login session, so it can't
-      // send our bearer token. The backend returns a short-lived, filename-
-      // bearing download URL (the path carries the extension so the slicer can
-      // detect the format) with a file-scoped token embedded. Naming the
-      // slicer lets it convert a project the other slicer saved first.
       outcome = await slicerLink(fileId, project, {
         acknowledgedReport,
         onPreparing: () =>
@@ -164,7 +143,6 @@ export function SlicerOpenButton({
         uiText("Project ready for {value1}", { value1: name }),
         uiText("Open in {value1}", { value1: name }),
         () => launch(scheme, fileUrl),
-        // The dismissed progress notice keeps its id; a new one must not reuse it.
         `${notice}:ready`,
       );
       return;
@@ -248,17 +226,19 @@ export function SlicerOpenButton({
             )}
           </button>
         ))}
-        <button
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            setIsWebSlicerOpen(true);
-            // Si el menú desplegable tiene una función para cerrarse (ej. setMenuOpen(false)), llámala aquí
-          }}
-          className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-popover-hover focus-visible:bg-popover-hover outline-none transition-colors"
-        >
-          {uiText("OrcaSlicer Web")}
-        </button>
+        {ORCA_TYPES.has(fileType) && fileType !== "gcode" && (
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              setIsWebSlicerOpen(true);
+            }}
+            className="block w-full rounded px-3 py-2 text-left text-sm font-medium text-emerald-600 dark:text-emerald-400 hover:bg-popover-hover focus-visible:bg-popover-hover outline-none transition-colors"
+          >
+            OrcaSlicer Web
+          </button>
+        )}
         <button
           type="button"
           role="menuitem"
@@ -268,22 +248,22 @@ export function SlicerOpenButton({
           {uiText("Download original file")}
         </button>
       </DropdownMenu>
-    {isWebSlicerOpen && (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-        <div className="bg-white dark:bg-gray-900 rounded-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-xl relative">
-          <button
-            onClick={() => setIsWebSlicerOpen(false)}
-            className="absolute top-3 right-3 text-gray-500 hover:text-gray-800 dark:hover:text-white font-bold px-2 py-1"
-          >
-            ✕
-          </button>
-          <SlicerDrawer
-            modelId={modelId}           // Usa la prop o variable de ID del modelo disponible en este archivo
-            modelFilePath={filePath}    // Usa la prop o variable de ruta del archivo disponible en este archivo
-          />
+
+      {isWebSlicerOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="bg-white dark:bg-gray-900 rounded-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-xl relative">
+            <button
+              type="button"
+              onClick={() => setIsWebSlicerOpen(false)}
+              className="absolute top-3 right-3 text-gray-500 hover:text-gray-800 dark:hover:text-white font-bold px-2 py-1"
+            >
+              ✕
+            </button>
+            <SlicerDrawer fileId={fileId} />
+          </div>
         </div>
-      </div>
-    )}
+      )}
     </>
   );
 }
+
