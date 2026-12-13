@@ -28,6 +28,8 @@ services:
   orca-worker:
     image: ghcr.io/rafaelreyescarmona/orca-worker:latest
     restart: unless-stopped
+    ports:
+      - "8001:8001"
     volumes:
       - printstash:/data
 

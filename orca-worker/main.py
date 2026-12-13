@@ -2,34 +2,60 @@ import json, os, subprocess, uuid
 from pathlib import Path
 from typing import Any, Dict, Optional
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 app = FastAPI(title="PrintStash OrcaSlicer Worker")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 PROFILES_DIR = Path("/opt/profiles-db")
 ORCA_BIN = "/opt/orcaslicer-bin/AppRun"
 TEMP_DIR = Path("/tmp/orca_jobs")
 TEMP_DIR.mkdir(parents=True, exist_ok=True)
 
+
 class SliceRequest(BaseModel):
-    model_path: str                # Ej: /data/library/models/pieza.stl
-    output_gcode_path: str         # Ej: /data/staging/pieza_sliced.gcode
-    printer_profile: str           # Ruta relativa en profiles-db
-    filament_profile: str          # Ruta relativa en profiles-db
-    process_profile: str           # Ruta relativa en profiles-db
-    overrides: Dict[str, Any] = {} # Ajuste fino: {"layer_height": "0.16", "sparse_infill_density": "25%"}
-    post_process_script: Optional[str] = None # Ej: "/opt/orca/post_scripts/add_thumbnails.py"
+    model_path: str
+    output_gcode_path: str
+    printer_profile: str
+    filament_profile: str
+    process_profile: str
+    overrides: Dict[str, Any] = {}
+    post_process_script: Optional[str] = None
+
 
 @app.get("/profiles")
 def list_profiles():
-    """Devuelve el índice de perfiles disponibles desde slicer-profiles-db."""
-    index_file = PROFILES_DIR / "index.json"
-    if index_file.exists():
-        return json.loads(index_file.read_text(encoding="utf-8"))
-    # Fallback escaneando directorios si no hay index.json
+    """Clasifica los perfiles de OrcaSlicer en printers, filaments y processes."""
+    printers, filaments, processes = [], [], []
+    orca_root = PROFILES_DIR / "profiles" / "orcaslicer"
+
+    if orca_root.exists():
+        for p in orca_root.rglob("*.json"):
+            # Ignorar metadatos internos (_meta.json, _releases, _resources)
+            if any(part.startswith("_") for part in p.parts):
+                continue
+            rel = str(p.relative_to(PROFILES_DIR)).replace("\\", "/")
+            if "/machine/" in rel:
+                printers.append(rel)
+            elif "/filament/" in rel:
+                filaments.append(rel)
+            elif "/process/" in rel:
+                processes.append(rel)
+
     return {
-        "orcaslicer": [str(p.relative_to(PROFILES_DIR)) for p in PROFILES_DIR.rglob("*.json")]
+        "printers": sorted(printers),
+        "filaments": sorted(filaments),
+        "processes": sorted(processes),
     }
+
 
 @app.post("/slice")
 def slice_model(req: SliceRequest):
@@ -37,15 +63,13 @@ def slice_model(req: SliceRequest):
     job_dir = TEMP_DIR / job_id
     job_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Cargar perfil de proceso base y aplicar ajuste fino (overrides)
     base_process_path = PROFILES_DIR / req.process_profile
     if not base_process_path.exists():
-        raise HTTPException(status_code=404, detail="Perfil de proceso no encontrado")
+        raise HTTPException(status_code=404, detail=f"Perfil de proceso no encontrado: {req.process_profile}")
 
     process_data = json.loads(base_process_path.read_text(encoding="utf-8"))
     process_data.update(req.overrides)
 
-    # 2. Configurar script de post-proceso nativo en OrcaSlicer si se indicó
     if req.post_process_script:
         existing_scripts = process_data.get("post_process", [])
         if isinstance(existing_scripts, str):
@@ -59,14 +83,13 @@ def slice_model(req: SliceRequest):
     printer_path = PROFILES_DIR / req.printer_profile
     filament_path = PROFILES_DIR / req.filament_profile
 
-    # 3. Ejecutar OrcaSlicer CLI en entorno virtual Xvfb
     cmd = [
         "xvfb-run", "-a", ORCA_BIN,
         "--slice", "0",
         "--load-settings", f"{printer_path};{custom_process_file}",
         "--load-filaments", str(filament_path),
         "--output", req.output_gcode_path,
-        req.model_path
+        req.model_path,
     ]
 
     result = subprocess.run(cmd, capture_output=True, text=True)
@@ -77,5 +100,5 @@ def slice_model(req: SliceRequest):
         "status": "success",
         "job_id": job_id,
         "gcode_path": req.output_gcode_path,
-        "applied_overrides": req.overrides
+        "applied_overrides": req.overrides,
     }
